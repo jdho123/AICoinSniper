@@ -2,7 +2,7 @@ from threading import Lock, Thread, Event
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable
-from queue import Queue
+from queue import Queue, Empty
 
 from logger import logger
 
@@ -38,7 +38,10 @@ class MessageBroker:
 
     def _dispatch_loop(self):
         while not self._stop_evt.is_set():
-            msg = self._queue.get()
+            try:
+                msg = self._queue.get(timeout=0.1)
+            except Empty:
+                continue
             handlers = self._subscribers.get(msg.m_type, [])
 
             for callback in handlers:
