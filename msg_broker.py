@@ -53,3 +53,6 @@ class MessageBroker:
                     )
 
             self._queue.task_done()
+
+
+broker = MessageBroker()
