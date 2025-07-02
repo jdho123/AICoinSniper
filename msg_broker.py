@@ -1,8 +1,8 @@
-from dataclasses import dataclass, Callable
 from threading import Lock, Thread, Event
 from collections import defaultdict
+from dataclasses import dataclass
+from typing import Any, Callable
 from queue import Queue
-from typing import Any
 
 from logger import logger
 
