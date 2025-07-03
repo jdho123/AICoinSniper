@@ -71,6 +71,9 @@ class ProgramLogScanner:
                     f"Connection to websocket at {RPC_WSS} closed. Attempting to reconnect"
                 )
                 await asyncio.sleep(1)
+            except Exception as e:
+                logger.error(f"Error in log scan loop: {e}")
+                await asyncio.sleep(1)
 
     def _should_skip_response(self, response):
         try:
