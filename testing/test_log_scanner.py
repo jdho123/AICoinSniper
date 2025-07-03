@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from log_scanner import ProgramLogScanner
 from msg_broker import Message
+from msg_types import MessageType
 
 
 class DummyMessage:
@@ -28,7 +29,7 @@ class TestProgramLogScanner(unittest.TestCase):
         self.scanner.stop()
 
     def test_add_search(self):
-        msg = DummyMessage("type", "payload")
+        msg = DummyMessage(MessageType.TEST_MESSAGE, "payload")
         self.scanner.add_search("foo", msg)
         self.assertIn("foo", self.scanner._search_terms)
         self.assertEqual(self.scanner._search_terms["foo"], msg)
@@ -49,7 +50,7 @@ class TestProgramLogScanner(unittest.TestCase):
         self.assertTrue(self.scanner._should_skip_response(response))
 
     def test_process_log_response_finds_search(self):
-        m_type = "type"
+        m_type = MessageType.TEST_MESSAGE
         self.scanner._search_terms = {"needle": m_type}
         response = [MagicMock()]
         response[0].result.value.signature = "sig123"
@@ -60,7 +61,7 @@ class TestProgramLogScanner(unittest.TestCase):
         self.mock_broker.publish.assert_called_with(msg)
 
     def test_process_log_response_no_match(self):
-        msg = DummyMessage("type", "payload")
+        msg = DummyMessage(MessageType.TEST_MESSAGE, "payload")
         self.scanner._search_terms = {"needle": msg}
         response = [MagicMock()]
         response[0].result.value.signature = "sig123"

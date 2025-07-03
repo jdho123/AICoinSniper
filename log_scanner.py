@@ -7,6 +7,7 @@ from threading import Thread, Event
 from typing import TypedDict, List
 from solders.pubkey import Pubkey  # type: ignore
 from dataclasses import dataclass
+from msg_types import MessageType
 from config import RPC_WSS
 import asyncio
 
@@ -34,7 +35,7 @@ class ProgramLogScanner:
 
         self._search_terms = {}
 
-    def add_search(self, search: str, m_type: str):
+    def add_search(self, search: str, m_type: MessageType):
         self._search_terms[search] = m_type
 
     def start(self):

@@ -1,5 +1,6 @@
 from threading import Lock, Thread, Event
 from collections import defaultdict
+from msg_types import MessageType
 from dataclasses import dataclass
 from typing import Any, Callable
 from queue import Queue, Empty
@@ -9,7 +10,7 @@ from logger import logger
 
 @dataclass
 class Message:
-    m_type: str
+    m_type: MessageType
     payload: Any
 
 
@@ -25,7 +26,7 @@ class MessageBroker:
 
         self._dispatch_thread.start()
 
-    def subscribe(self, m_type: str, callback: Callable[[Message], None]):
+    def subscribe(self, m_type: MessageType, callback: Callable[[Message], None]):
         with self._lock:
             self._subscribers[m_type].append(callback)
 
@@ -49,7 +50,7 @@ class MessageBroker:
                     callback(msg)
                 except Exception as e:
                     logger.error(
-                        f"Error in message handler '{callback.__name__}' for '{msg.m_type}': {e}"
+                        f"Error in message handler '{callback.__name__}' for '{msg.m_type.name}': {e}"
                     )
 
             self._queue.task_done()
