@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import MagicMock, patch
+
 from log_scanner import ProgramLogScanner
+from msg_broker import Message
 
 
 class DummyMessage:
@@ -47,11 +49,13 @@ class TestProgramLogScanner(unittest.TestCase):
         self.assertTrue(self.scanner._should_skip_response(response))
 
     def test_process_log_response_finds_search(self):
-        msg = DummyMessage("type", "payload")
-        self.scanner._search_terms = {"needle": msg}
+        m_type = "type"
+        self.scanner._search_terms = {"needle": m_type}
         response = [MagicMock()]
         response[0].result.value.signature = "sig123"
         response[0].result.value.logs = ["foo", "needle", "bar"]
+        payload = {"signature": "sig123", "logs": "fooneedlebar"}
+        msg = Message(m_type=m_type, payload=payload)
         self.scanner._process_log_response(response)
         self.mock_broker.publish.assert_called_with(msg)
 

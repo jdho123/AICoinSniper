@@ -21,8 +21,8 @@ class ProgramLogScanner:
 
         self._search_terms = {}
 
-    def add_search(self, search: str, message: Message):
-        self._search_terms[search] = message
+    def add_search(self, search: str, m_type: str):
+        self._search_terms[search] = m_type
 
     def start(self):
         self._work_thread.start()
@@ -86,7 +86,10 @@ class ProgramLogScanner:
         signature = response[0].result.value.signature
         logs = response[0].result.value.logs
         log_string = "".join(logs)
-        for search, message in self._search_terms.items():
+        for search, m_type in self._search_terms.items():
             if search in log_string:
                 logger.info(f"Found '{search}' in log for signature '{signature}'")
-                broker.publish(message)
+
+                payload = {"signature": signature, "logs": log_string}
+                msg = Message(m_type=m_type, payload=payload)
+                broker.publish(msg)
