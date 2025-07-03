@@ -4,11 +4,24 @@ from solana.rpc.websocket_api import connect
 from solana.rpc.commitment import Finalized
 from msg_broker import broker, Message
 from threading import Thread, Event
+from typing import TypedDict, List
 from solders.pubkey import Pubkey  # type: ignore
+from dataclasses import dataclass
 from config import RPC_WSS
 import asyncio
 
 from logger import logger
+
+
+@dataclass
+class LogPayload(TypedDict):
+    signature: str
+    logs: List[str]
+
+
+@dataclass
+class LogMessage:
+    payload: LogPayload
 
 
 class ProgramLogScanner:

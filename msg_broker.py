@@ -25,7 +25,7 @@ class MessageBroker:
 
         self._dispatch_thread.start()
 
-    def subscribe(self, m_type: str, callback: Callable[[Any], None]):
+    def subscribe(self, m_type: str, callback: Callable[[Message], None]):
         with self._lock:
             self._subscribers[m_type].append(callback)
 
@@ -46,7 +46,7 @@ class MessageBroker:
 
             for callback in handlers:
                 try:
-                    callback(msg.payload)
+                    callback(msg)
                 except Exception as e:
                     logger.error(
                         f"Error in message handler '{callback.__name__}' for '{msg.m_type}': {e}"
