@@ -1,5 +1,3 @@
-from raydium.constants import RAYDIUM_AMM_V4, RAYDIUM_POOL_CREATION_INSTRUCTION
-from pump_swap.constants import PF_AMM, PF_POOL_CREATION_INSTRUCTION
 from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
 from websockets.exceptions import ConnectionClosedError
 from solana.rpc.websocket_api import connect
