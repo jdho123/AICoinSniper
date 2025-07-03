@@ -30,9 +30,23 @@ class ProgramLogScanner:
 
     def stop(self):
         self._stop_evt.set()
-        self._event_loop.call_soon_threadsafe(self._event_loop.stop)
+
+        # Cancel all pending tasks in the event loop
+        def _cancel_all_tasks(loop):
+            to_cancel = asyncio.all_tasks(loop)
+            for task in to_cancel:
+                task.cancel()
+            if to_cancel:
+                loop.run_until_complete(
+                    asyncio.gather(*to_cancel, return_exceptions=True)
+                )
+
+        if self._event_loop.is_running():
+            self._event_loop.call_soon_threadsafe(self._event_loop.stop)
         if self._work_thread.is_alive():
             self._work_thread.join()
+        # After thread is joined, cancel all tasks and close the loop
+        _cancel_all_tasks(self._event_loop)
         self._event_loop.close()
 
     def _start_event_loop(self):
