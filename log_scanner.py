@@ -33,8 +33,8 @@ class ProgramLogScanner:
     def stop(self):
         self._stop_evt.set()
         self._event_loop.call_soon_threadsafe(self._event_loop.stop)
-        self._event_loop.call_soon_threadsafe(self._event_loop.close)
         self._work_thread.join()
+        self._event_loop.close()
 
     def _start_event_loop(self):
         asyncio.set_event_loop(self._event_loop)
