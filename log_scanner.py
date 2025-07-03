@@ -33,7 +33,8 @@ class ProgramLogScanner:
     def stop(self):
         self._stop_evt.set()
         self._event_loop.call_soon_threadsafe(self._event_loop.stop)
-        self._work_thread.join()
+        if self._work_thread.is_alive():
+            self._work_thread.join()
         self._event_loop.close()
 
     def _start_event_loop(self):
