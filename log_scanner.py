@@ -73,8 +73,12 @@ class ProgramLogScanner:
                 await asyncio.sleep(1)
 
     def _should_skip_response(self, response):
-        err = response[0].result.value.err
-        return bool(err)
+        try:
+            err = response[0].result.value.err
+            return bool(err)
+        except (AttributeError, IndexError, KeyError):
+            logger.warning("Malformed response received, skipping.")
+            return True
 
     def _process_log_response(self, response):
         signature = response[0].result.value.signature
