@@ -1,0 +1,86 @@
+from raydium.constants import RAYDIUM_AMM_V4, RAYDIUM_POOL_CREATION_INSTRUCTION
+from pump_swap.constants import PF_AMM, PF_POOL_CREATION_INSTRUCTION
+from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
+from websockets.exceptions import ConnectionClosedError
+from solana.rpc.websocket_api import connect
+from solana.rpc.commitment import Finalized
+from msg_broker import broker, Message
+from threading import Thread, Event
+from solders.pubkey import Pubkey  # type: ignore
+from config import RPC_WSS
+import asyncio
+
+from logger import logger
+
+
+class ProgramLogScanner:
+    def __init__(self, program_id: Pubkey):
+        self._program_id = program_id
+
+        self._event_loop = asyncio.new_event_loop()
+        self._work_thread = Thread(target=self._start_event_loop, daemon=True)
+        self._stop_evt = Event()
+
+        self._search_terms = {}
+
+    def add_search(self, search: str, message: Message):
+        self._search_terms[search] = message
+
+    def start(self):
+        self._work_thread.start()
+        asyncio.run_coroutine_threadsafe(self._log_scan_loop(), self._event_loop)
+
+    def stop(self):
+        self._stop_evt.set()
+        self._event_loop.call_soon_threadsafe(self._event_loop.stop)
+        self._event_loop.call_soon_threadsafe(self._event_loop.close)
+        self._work_thread.join()
+
+    def _start_event_loop(self):
+        asyncio.set_event_loop(self._event_loop)
+        self._event_loop.run_forever()
+
+    async def _log_scan_loop(self):
+        logger.info(f"Attempting to connect to websocket at '{RPC_WSS}'")
+
+        while not self._stop_evt.is_set():
+            try:
+                async with connect(RPC_WSS) as ws:
+                    logger.info(f"Connected to websocket at '{RPC_WSS}'")
+                    logger.info(
+                        f"Attemping to subscribe to logs for program '{self._program_id}'"
+                    )
+                    await ws.logs_subscribe(
+                        filter_=RpcTransactionLogsFilterMentions(self._program_id),
+                        commitment=Finalized,
+                    )
+                    logger.info(f"Subscribed to logs for program '{self._program_id}'")
+
+                    await ws.recv()
+                    logger.info(f"Listening for logs for program '{self._program_id}'")
+
+                    while not self._stop_evt.is_set():
+                        response = await ws.recv()
+                        if self._should_skip_response(response):
+                            continue
+
+                        self._process_log_response(response)
+
+            except ConnectionClosedError:
+                logger.error(
+                    f"Connection to websocket at {RPC_WSS} closed. Attempting to reconnect"
+                )
+                await asyncio.sleep(1)
+
+    def _should_skip_response(self, response):
+        err = response[0].result.value.err
+        return bool(err)
+
+    def _process_log_response(self, response):
+        signature = response[0].result.value.signature
+        logs = response[0].result.value.logs
+        log_string = "".join(logs)
+        for search, message in self._search_terms.items():
+            if search in log_string:
+                logger.info(f"Found '{search}' in log for signature '{signature}'")
+                broker.publish(message)
