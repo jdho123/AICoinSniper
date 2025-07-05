@@ -1,9 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
-
 from log_scanner import ProgramLogScanner
-from msg_broker import Message
-from message import MessageType
+from message import Message, MessageType
 
 
 class DummyMessage:

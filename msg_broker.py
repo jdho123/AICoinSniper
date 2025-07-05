@@ -1,17 +1,10 @@
 from threading import Lock, Thread, Event
+from message import MessageType, Message
 from collections import defaultdict
-from message import MessageType
-from dataclasses import dataclass
-from typing import Any, Callable
 from queue import Queue, Empty
+from typing import Callable
 
 from logger import logger
-
-
-@dataclass
-class Message:
-    m_type: MessageType
-    payload: Any
 
 
 class MessageBroker:
