@@ -7,7 +7,7 @@ from threading import Thread, Event
 from typing import TypedDict, List
 from solders.pubkey import Pubkey  # type: ignore
 from dataclasses import dataclass
-from msg_types import MessageType
+from message import MessageType
 from config import RPC_WSS
 import asyncio
 

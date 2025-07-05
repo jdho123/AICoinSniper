@@ -1,6 +1,6 @@
 import unittest
 from msg_broker import Message, MessageBroker
-from msg_types import MessageType
+from message import MessageType
 import time
 
 

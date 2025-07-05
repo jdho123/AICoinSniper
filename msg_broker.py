@@ -1,6 +1,6 @@
 from threading import Lock, Thread, Event
 from collections import defaultdict
-from msg_types import MessageType
+from message import MessageType
 from dataclasses import dataclass
 from typing import Any, Callable
 from queue import Queue, Empty
