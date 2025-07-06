@@ -1,13 +1,13 @@
 import unittest
+from message import MessageType, LogMessage
 from unittest.mock import MagicMock, patch
 from log_scanner import ProgramLogScanner
-from message import Message, MessageType
+from dataclasses import dataclass
 
 
-class DummyMessage:
-    def __init__(self, m_type, payload):
-        self.m_type = m_type
-        self.payload = payload
+@dataclass
+class TestLogMessage(LogMessage):
+    m_type = MessageType.TEST_MESSAGE
 
 
 class TestProgramLogScanner(unittest.TestCase):
@@ -27,10 +27,10 @@ class TestProgramLogScanner(unittest.TestCase):
         self.scanner.stop()
 
     def test_add_search(self):
-        msg = DummyMessage(MessageType.TEST_MESSAGE, "payload")
-        self.scanner.add_search("foo", msg)
+        msg_cls = TestLogMessage
+        self.scanner.add_search("foo", msg_cls)
         self.assertIn("foo", self.scanner._search_terms)
-        self.assertEqual(self.scanner._search_terms["foo"], msg)
+        self.assertEqual(self.scanner._search_terms["foo"], msg_cls)
 
     def test_should_skip_response_with_error(self):
         response = [MagicMock()]
@@ -48,19 +48,20 @@ class TestProgramLogScanner(unittest.TestCase):
         self.assertTrue(self.scanner._should_skip_response(response))
 
     def test_process_log_response_finds_search(self):
-        m_type = MessageType.TEST_MESSAGE
-        self.scanner._search_terms = {"needle": m_type}
+        msg_cls = TestLogMessage
+        self.scanner._search_terms = {"needle": msg_cls}
+        signature = "sig123"
+        logs = ["foo", "needle", "bar"]
         response = [MagicMock()]
-        response[0].result.value.signature = "sig123"
-        response[0].result.value.logs = ["foo", "needle", "bar"]
-        payload = {"signature": "sig123", "logs": "fooneedlebar"}
-        msg = Message(m_type=m_type, payload=payload)
+        response[0].result.value.signature = signature
+        response[0].result.value.logs = logs
+        msg = TestLogMessage(signature=signature, logs=logs)
         self.scanner._process_log_response(response)
         self.mock_broker.publish.assert_called_with(msg)
 
     def test_process_log_response_no_match(self):
-        msg = DummyMessage(MessageType.TEST_MESSAGE, "payload")
-        self.scanner._search_terms = {"needle": msg}
+        msg_cls = TestLogMessage
+        self.scanner._search_terms = {"needle": msg_cls}
         response = [MagicMock()]
         response[0].result.value.signature = "sig123"
         response[0].result.value.logs = ["foo", "bar"]

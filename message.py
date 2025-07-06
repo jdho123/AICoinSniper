@@ -1,6 +1,6 @@
 from dataclasses import dataclass
+from typing import List, ClassVar
 from enum import Enum, auto
-from typing import Any
 
 
 class MessageType(Enum):
@@ -11,5 +11,15 @@ class MessageType(Enum):
 
 @dataclass
 class Message:
-    m_type: MessageType
-    payload: Any
+    m_type: ClassVar[MessageType]
+
+
+@dataclass
+class LogMessage(Message):
+    signature: str
+    logs: List[str]
+
+
+@dataclass
+class PoolCreatedMessage(LogMessage):
+    m_type: ClassVar[MessageType] = MessageType.POOL_CREATED

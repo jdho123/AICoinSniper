@@ -19,9 +19,9 @@ class MessageBroker:
 
         self._dispatch_thread.start()
 
-    def subscribe(self, m_type: MessageType, callback: Callable[[Message], None]):
+    def subscribe(self, msg_cls, callback: Callable[[Message], None]):
         with self._lock:
-            self._subscribers[m_type].append(callback)
+            self._subscribers[msg_cls.m_type].append(callback)
 
     def publish(self, message: Message):
         self._queue.put(message)
