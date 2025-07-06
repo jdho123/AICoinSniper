@@ -2,11 +2,11 @@ from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
 from websockets.exceptions import ConnectionClosedError
 from solana.rpc.websocket_api import connect
 from solana.rpc.commitment import Finalized
-from message import Message, LogMessage
 from threading import Thread, Event
 from typing import TypedDict, List
 from solders.pubkey import Pubkey  # type: ignore
 from dataclasses import dataclass
+from message import LogMessage
 from msg_broker import broker
 from config import RPC_WSS
 import asyncio

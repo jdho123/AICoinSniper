@@ -1,8 +1,8 @@
 from threading import Lock, Thread, Event
-from message import MessageType, Message
 from collections import defaultdict
 from queue import Queue, Empty
 from typing import Callable
+from message import Message
 
 from logger import logger
 
