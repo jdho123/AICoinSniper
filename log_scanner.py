@@ -2,12 +2,12 @@ from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
 from websockets.exceptions import ConnectionClosedError
 from solana.rpc.websocket_api import connect
 from solana.rpc.commitment import Finalized
-from msg_broker import broker, Message
 from threading import Thread, Event
 from typing import TypedDict, List
 from solders.pubkey import Pubkey  # type: ignore
 from dataclasses import dataclass
-from msg_types import MessageType
+from message import LogMessage
+from msg_broker import broker
 from config import RPC_WSS
 import asyncio
 
@@ -35,8 +35,8 @@ class ProgramLogScanner:
 
         self._search_terms = {}
 
-    def add_search(self, search: str, m_type: MessageType):
-        self._search_terms[search] = m_type
+    def add_search(self, search: str, message_cls: LogMessage):
+        self._search_terms[search] = message_cls
 
     def start(self):
         self._work_thread.start()
@@ -114,10 +114,9 @@ class ProgramLogScanner:
         signature = response[0].result.value.signature
         logs = response[0].result.value.logs
         log_string = "".join(logs)
-        for search, m_type in self._search_terms.items():
+        for search, message_cls in self._search_terms.items():
             if search in log_string:
                 logger.info(f"Found '{search}' in log for signature '{signature}'")
 
-                payload = {"signature": signature, "logs": log_string}
-                msg = Message(m_type=m_type, payload=payload)
+                msg = message_cls(signature=signature, logs=logs)
                 broker.publish(msg)

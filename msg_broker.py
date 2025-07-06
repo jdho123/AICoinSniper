@@ -1,17 +1,10 @@
 from threading import Lock, Thread, Event
 from collections import defaultdict
-from msg_types import MessageType
-from dataclasses import dataclass
-from typing import Any, Callable
 from queue import Queue, Empty
+from typing import Callable
+from message import Message
 
 from logger import logger
-
-
-@dataclass
-class Message:
-    m_type: MessageType
-    payload: Any
 
 
 class MessageBroker:
@@ -26,9 +19,9 @@ class MessageBroker:
 
         self._dispatch_thread.start()
 
-    def subscribe(self, m_type: MessageType, callback: Callable[[Message], None]):
+    def subscribe(self, msg_cls, callback: Callable[[Message], None]):
         with self._lock:
-            self._subscribers[m_type].append(callback)
+            self._subscribers[msg_cls.m_type].append(callback)
 
     def publish(self, message: Message):
         self._queue.put(message)
