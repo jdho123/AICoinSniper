@@ -1,7 +1,7 @@
 import unittest
 from message import MessageType, LogMessage
 from unittest.mock import MagicMock, patch
-from log_scanner import ProgramLogScanner
+from pool_scanner import ProgramLogScanner
 from dataclasses import dataclass
 
 
