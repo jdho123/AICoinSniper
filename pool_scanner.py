@@ -10,17 +10,18 @@ from websockets.exceptions import ConnectionClosedError
 from solana.rpc.websocket_api import connect
 from solana.rpc.commitment import Finalized
 from threading import Thread, Event
-from abc import ABC, abstractmethod
 from solders.pubkey import Pubkey  # type: ignore
 from typing import ClassVar, List
+from abc import abstractmethod
 from msg_broker import broker
+from service import Service
 from config import RPC_WSS
 import asyncio
 
 from logger import logger
 
 
-class PoolScanner(ABC):
+class PoolScanner(Service):
     PROGRAM_ID: ClassVar[Pubkey]
     CREATION_INSTRUCTION: ClassVar[str]
 
