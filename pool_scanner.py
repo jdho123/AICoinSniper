@@ -1,12 +1,18 @@
+from message import (
+    PoolCreatedMessage,
+    RaydiumPoolCreatedMessage,
+    PumpSwapPoolCreatedMessage,
+)
+from raydium.constants import RAYDIUM_AMM_V4, RAYDIUM_POOL_CREATION_INSTRUCTION
+from pump_swap.constants import PF_AMM, PF_POOL_CREATION_INSTRUCTION
 from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
 from websockets.exceptions import ConnectionClosedError
 from solana.rpc.websocket_api import connect
 from solana.rpc.commitment import Finalized
 from threading import Thread, Event
-from typing import TypedDict, List
+from abc import ABC, abstractmethod
 from solders.pubkey import Pubkey  # type: ignore
-from dataclasses import dataclass
-from message import LogMessage
+from typing import ClassVar, List
 from msg_broker import broker
 from config import RPC_WSS
 import asyncio
@@ -14,29 +20,14 @@ import asyncio
 from logger import logger
 
 
-@dataclass
-class LogPayload(TypedDict):
-    signature: str
-    logs: List[str]
+class PoolScanner(ABC):
+    PROGRAM_ID: ClassVar[Pubkey]
+    CREATION_INSTRUCTION: ClassVar[str]
 
-
-@dataclass
-class LogMessage:
-    payload: LogPayload
-
-
-class ProgramLogScanner:
-    def __init__(self, program_id: Pubkey):
-        self._program_id = program_id
-
+    def __init__(self):
         self._event_loop = asyncio.new_event_loop()
         self._work_thread = Thread(target=self._start_event_loop, daemon=True)
         self._stop_evt = Event()
-
-        self._search_terms = {}
-
-    def add_search(self, search: str, message_cls: LogMessage):
-        self._search_terms[search] = message_cls
 
     def start(self):
         self._work_thread.start()
@@ -75,16 +66,16 @@ class ProgramLogScanner:
                 async with connect(RPC_WSS) as ws:
                     logger.info(f"Connected to websocket at '{RPC_WSS}'")
                     logger.info(
-                        f"Attemping to subscribe to logs for program '{self._program_id}'"
+                        f"Attemping to subscribe to logs for program '{self.PROGRAM_ID}'"
                     )
                     await ws.logs_subscribe(
-                        filter_=RpcTransactionLogsFilterMentions(self._program_id),
+                        filter_=RpcTransactionLogsFilterMentions(self.PROGRAM_ID),
                         commitment=Finalized,
                     )
-                    logger.info(f"Subscribed to logs for program '{self._program_id}'")
+                    logger.info(f"Subscribed to logs for program '{self.PROGRAM_ID}'")
 
                     await ws.recv()
-                    logger.info(f"Listening for logs for program '{self._program_id}'")
+                    logger.info(f"Listening for logs for program '{self.PROGRAM_ID}'")
 
                     while not self._stop_evt.is_set():
                         response = await ws.recv()
@@ -114,9 +105,30 @@ class ProgramLogScanner:
         signature = response[0].result.value.signature
         logs = response[0].result.value.logs
         log_string = "".join(logs)
-        for search, message_cls in self._search_terms.items():
-            if search in log_string:
-                logger.info(f"Found '{search}' in log for signature '{signature}'")
+        if self.CREATION_INSTRUCTION in log_string:
+            logger.info(
+                f"Found '{self.CREATION_INSTRUCTION}' in log for signature '{signature}'"
+            )
 
-                msg = message_cls(signature=signature, logs=logs)
-                broker.publish(msg)
+            msg = self._create_message(signature=signature, logs=logs)
+            broker.publish(msg)
+
+    @abstractmethod
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
+        pass
+
+
+class RaydiumPoolScanner(PoolScanner):
+    PROGRAM_ID = RAYDIUM_AMM_V4
+    CREATION_INSTRUCTION = RAYDIUM_POOL_CREATION_INSTRUCTION
+
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
+        return RaydiumPoolCreatedMessage(signature=signature, logs=logs)
+
+
+class PumpSwapPoolScanner(PoolScanner):
+    PROGRAM_ID = PF_AMM
+    CREATION_INSTRUCTION = PF_POOL_CREATION_INSTRUCTION
+
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
+        return PumpSwapPoolCreatedMessage(signature=signature, logs=logs)

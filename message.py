@@ -4,7 +4,8 @@ from enum import Enum, auto
 
 
 class MessageType(Enum):
-    POOL_CREATED = auto()
+    RAYDIUM_POOL_CREATED = auto()
+    PUMP_SWAP_POOL_CREATED = auto()
     # Test-specific message type
     TEST_MESSAGE = auto()
 
@@ -14,12 +15,18 @@ class Message:
     m_type: ClassVar[MessageType]
 
 
+# Log messages
 @dataclass
-class LogMessage(Message):
+class PoolCreatedMessage(Message):
     signature: str
     logs: List[str]
 
 
 @dataclass
-class PoolCreatedMessage(LogMessage):
-    m_type: ClassVar[MessageType] = MessageType.POOL_CREATED
+class RaydiumPoolCreatedMessage(PoolCreatedMessage):
+    m_type: ClassVar[MessageType] = MessageType.RAYDIUM_POOL_CREATED
+
+
+@dataclass
+class PumpSwapPoolCreatedMessage(PoolCreatedMessage):
+    m_type: ClassVar[MessageType] = MessageType.PUMP_SWAP_POOL_CREATED
