@@ -1,5 +1,5 @@
 import unittest
-from message import LogMessage
+from message import PoolCreatedMessage
 from unittest.mock import MagicMock, patch
 from pool_scanner import PoolScanner
 from dataclasses import dataclass
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 # Dummy message for testing
 @dataclass
-class TestLogMessage(LogMessage):
+class TestPoolCreatedMessage(PoolCreatedMessage):
     pass
 
 
@@ -16,7 +16,7 @@ class TestPoolScanner(PoolScanner):
     CREATION_INSTRUCTION = "needle"
 
     def _create_message(self, signature, logs):
-        return TestLogMessage(signature=signature, logs=logs)
+        return TestPoolCreatedMessage(signature=signature, logs=logs)
 
 
 class TestPoolScannerTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class TestPoolScannerTests(unittest.TestCase):
         response = [MagicMock()]
         response[0].result.value.signature = signature
         response[0].result.value.logs = logs
-        msg = TestLogMessage(signature=signature, logs=logs)
+        msg = TestPoolCreatedMessage(signature=signature, logs=logs)
         self.scanner._process_log_response(response)
         self.mock_broker.publish.assert_called_with(msg)
 

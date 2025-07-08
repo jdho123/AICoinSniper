@@ -17,16 +17,16 @@ class Message:
 
 # Log messages
 @dataclass
-class LogMessage(Message):
+class PoolCreatedMessage(Message):
     signature: str
     logs: List[str]
 
 
 @dataclass
-class RaydiumPoolCreatedMessage(LogMessage):
+class RaydiumPoolCreatedMessage(PoolCreatedMessage):
     m_type: ClassVar[MessageType] = MessageType.RAYDIUM_POOL_CREATED
 
 
 @dataclass
-class PumpSwapPoolCreatedMessage(LogMessage):
+class PumpSwapPoolCreatedMessage(PoolCreatedMessage):
     m_type: ClassVar[MessageType] = MessageType.PUMP_SWAP_POOL_CREATED

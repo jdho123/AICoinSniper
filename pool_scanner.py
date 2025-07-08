@@ -1,4 +1,8 @@
-from message import LogMessage, RaydiumPoolCreatedMessage, PumpSwapPoolCreatedMessage
+from message import (
+    PoolCreatedMessage,
+    RaydiumPoolCreatedMessage,
+    PumpSwapPoolCreatedMessage,
+)
 from raydium.constants import RAYDIUM_AMM_V4, RAYDIUM_POOL_CREATION_INSTRUCTION
 from pump_swap.constants import PF_AMM, PF_POOL_CREATION_INSTRUCTION
 from solders.rpc.config import RpcTransactionLogsFilterMentions  # type: ignore
@@ -110,7 +114,7 @@ class PoolScanner(ABC):
             broker.publish(msg)
 
     @abstractmethod
-    def _create_message(self, signature: str, logs: List[str]) -> LogMessage:
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
         pass
 
 
@@ -118,7 +122,7 @@ class RaydiumPoolScanner(PoolScanner):
     PROGRAM_ID = RAYDIUM_AMM_V4
     CREATION_INSTRUCTION = RAYDIUM_POOL_CREATION_INSTRUCTION
 
-    def _create_message(self, signature: str, logs: List[str]) -> LogMessage:
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
         return RaydiumPoolCreatedMessage(signature=signature, logs=logs)
 
 
@@ -126,5 +130,5 @@ class PumpSwapPoolScanner(PoolScanner):
     PROGRAM_ID = PF_AMM
     CREATION_INSTRUCTION = PF_POOL_CREATION_INSTRUCTION
 
-    def _create_message(self, signature: str, logs: List[str]) -> LogMessage:
+    def _create_message(self, signature: str, logs: List[str]) -> PoolCreatedMessage:
         return PumpSwapPoolCreatedMessage(signature=signature, logs=logs)
