@@ -1,36 +1,39 @@
 import unittest
-from message import MessageType, LogMessage
+from message import LogMessage
 from unittest.mock import MagicMock, patch
-from pool_scanner import ProgramLogScanner
+from pool_scanner import PoolScanner
 from dataclasses import dataclass
 
 
+# Dummy message for testing
 @dataclass
 class TestLogMessage(LogMessage):
-    m_type = MessageType.TEST_MESSAGE
+    pass
 
 
-class TestProgramLogScanner(unittest.TestCase):
+# Concrete subclass for testing
+class TestPoolScanner(PoolScanner):
+    CREATION_INSTRUCTION = "needle"
+
+    def _create_message(self, signature, logs):
+        return TestLogMessage(signature=signature, logs=logs)
+
+
+class TestPoolScannerTests(unittest.TestCase):
     def setUp(self):
         # Patch broker.publish for all tests
-        patcher = patch("log_scanner.broker")
+        patcher = patch("pool_scanner.broker")
         self.mock_broker = patcher.start()
         self.addCleanup(patcher.stop)
         # Patch logger to silence output
-        patcher_logger = patch("log_scanner.logger")
+        patcher_logger = patch("logger.logger")
         patcher_logger.start()
         self.addCleanup(patcher_logger.stop)
-        # Use a dummy program_id
-        self.scanner = ProgramLogScanner(program_id="dummy")
+        # Use a dummy program_id (not used in test)
+        self.scanner = TestPoolScanner()
 
     def tearDown(self):
         self.scanner.stop()
-
-    def test_add_search(self):
-        msg_cls = TestLogMessage
-        self.scanner.add_search("foo", msg_cls)
-        self.assertIn("foo", self.scanner._search_terms)
-        self.assertEqual(self.scanner._search_terms["foo"], msg_cls)
 
     def test_should_skip_response_with_error(self):
         response = [MagicMock()]
@@ -47,9 +50,7 @@ class TestProgramLogScanner(unittest.TestCase):
         response = [{}]
         self.assertTrue(self.scanner._should_skip_response(response))
 
-    def test_process_log_response_finds_search(self):
-        msg_cls = TestLogMessage
-        self.scanner._search_terms = {"needle": msg_cls}
+    def test_process_log_response_finds_creation_instruction(self):
         signature = "sig123"
         logs = ["foo", "needle", "bar"]
         response = [MagicMock()]
@@ -60,8 +61,6 @@ class TestProgramLogScanner(unittest.TestCase):
         self.mock_broker.publish.assert_called_with(msg)
 
     def test_process_log_response_no_match(self):
-        msg_cls = TestLogMessage
-        self.scanner._search_terms = {"needle": msg_cls}
         response = [MagicMock()]
         response[0].result.value.signature = "sig123"
         response[0].result.value.logs = ["foo", "bar"]
