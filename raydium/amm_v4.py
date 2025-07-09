@@ -11,67 +11,84 @@ from solders.system_program import (
     create_account_with_seed,
 )
 from solders.transaction import VersionedTransaction  # type: ignore
-from spl.token.client import Token
+from spl.token._layouts import ACCOUNT_LAYOUT
 from spl.token.instructions import (
     CloseAccountParams,
     InitializeAccountParams,
     close_account,
     create_associated_token_account,
     get_associated_token_address,
-    initialize_account
+    initialize_account,
 )
 from raydium.common_utils import confirm_txn, get_token_balance
 from raydium.pool_utils import (
     AmmV4PoolKeys,
     fetch_amm_v4_pool_keys,
     get_amm_v4_reserves,
-    make_amm_v4_swap_instruction
+    make_amm_v4_swap_instruction,
 )
 from config import client, payer_keypair, UNIT_BUDGET, UNIT_PRICE
 from raydium.constants import ACCOUNT_LAYOUT_LEN, SOL_DECIMAL, TOKEN_PROGRAM_ID, WSOL
 
 from logger import logger
 
-def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 1) -> bool:
+
+async def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 1) -> bool:
     try:
         logger.info(f"Starting buy transaction for pair address: {pair_address}")
 
         logger.info("Fetching pool keys...")
-        pool_keys: Optional[AmmV4PoolKeys] = fetch_amm_v4_pool_keys(pair_address)
+        pool_keys: Optional[AmmV4PoolKeys] = await fetch_amm_v4_pool_keys(pair_address)
         if pool_keys is None:
             logger.error("No pool keys found...")
             return False
         logger.info("Pool keys fetched successfully.")
 
-        mint = (pool_keys.base_mint if pool_keys.base_mint != WSOL else pool_keys.quote_mint)
+        mint = (
+            pool_keys.base_mint if pool_keys.base_mint != WSOL else pool_keys.quote_mint
+        )
 
         logger.info("Calculating transaction amounts...")
         amount_in = int(sol_in * SOL_DECIMAL)
 
-        base_reserve, quote_reserve, token_decimal = get_amm_v4_reserves(pool_keys)
+        base_reserve, quote_reserve, token_decimal = await get_amm_v4_reserves(
+            pool_keys
+        )
         amount_out = sol_for_tokens(sol_in, base_reserve, quote_reserve)
         logger.info(f"Estimated Amount Out: {amount_out}")
 
         slippage_adjustment = 1 - (slippage / 100)
         amount_out_with_slippage = amount_out * slippage_adjustment
         minimum_amount_out = int(amount_out_with_slippage * 10**token_decimal)
-        logger.info(f"Amount In: {amount_in} | Minimum Amount Out: {minimum_amount_out}")
+        logger.info(
+            f"Amount In: {amount_in} | Minimum Amount Out: {minimum_amount_out}"
+        )
 
         logger.info("Checking for existing token account...")
-        token_account_check = client.get_token_accounts_by_owner(payer_keypair.pubkey(), TokenAccountOpts(mint), Processed)
+        token_account_check = await client.get_token_accounts_by_owner(
+            payer_keypair.pubkey(), TokenAccountOpts(mint), Processed
+        )
         if token_account_check.value:
             token_account = token_account_check.value[0].pubkey
             create_token_account_instruction = None
             logger.info("Token account found.")
         else:
             token_account = get_associated_token_address(payer_keypair.pubkey(), mint)
-            create_token_account_instruction = create_associated_token_account(payer_keypair.pubkey(), payer_keypair.pubkey(), mint)
-            logger.error("No existing token account found; creating associated token account.")
+            create_token_account_instruction = create_associated_token_account(
+                payer_keypair.pubkey(), payer_keypair.pubkey(), mint
+            )
+            logger.error(
+                "No existing token account found; creating associated token account."
+            )
 
         logger.info("Generating seed for WSOL account...")
         seed = base64.urlsafe_b64encode(os.urandom(24)).decode("utf-8")
-        wsol_token_account = Pubkey.create_with_seed(payer_keypair.pubkey(), seed, TOKEN_PROGRAM_ID)
-        balance_needed = Token.get_min_balance_rent_for_exempt_for_account(client)
+        wsol_token_account = Pubkey.create_with_seed(
+            payer_keypair.pubkey(), seed, TOKEN_PROGRAM_ID
+        )
+        balance_needed = (
+            await client.get_minimum_balance_for_rent_exemption(ACCOUNT_LAYOUT.sizeof())
+        ).value
 
         logger.info("Creating and initializing WSOL account...")
         create_wsol_account_instruction = create_account_with_seed(
@@ -119,7 +136,7 @@ def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 1) -> bool:
             set_compute_unit_limit(UNIT_BUDGET),
             set_compute_unit_price(UNIT_PRICE),
             create_wsol_account_instruction,
-            init_wsol_account_instruction
+            init_wsol_account_instruction,
         ]
 
         if create_token_account_instruction:
@@ -133,18 +150,20 @@ def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 1) -> bool:
             payer_keypair.pubkey(),
             instructions,
             [],
-            client.get_latest_blockhash().value.blockhash,
+            (await client.get_latest_blockhash()).value.blockhash,
         )
 
         logger.info("Sending transaction...")
-        txn_sig = client.send_transaction(
-            txn=VersionedTransaction(compiled_message, [payer_keypair]),
-            opts=TxOpts(skip_preflight=False),
+        txn_sig = (
+            await client.send_transaction(
+                txn=VersionedTransaction(compiled_message, [payer_keypair]),
+                opts=TxOpts(skip_preflight=False),
+            )
         ).value
         logger.info("Transaction Signature:", str(txn_sig))
 
         logger.info("Confirming transaction...")
-        confirmed = confirm_txn(txn_sig)
+        confirmed = await confirm_txn(txn_sig)
 
         logger.info("Transaction confirmed:", confirmed)
         return confirmed
@@ -153,7 +172,8 @@ def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 1) -> bool:
         logger.error("Error occurred during transaction:", str(e))
         return False
 
-def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
+
+async def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
     try:
         logger.info(f"Starting sell transaction for pair address: {pair_address}")
         if not (1 <= percentage <= 100):
@@ -161,16 +181,18 @@ def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
             return False
 
         logger.info("Fetching pool keys...")
-        pool_keys: Optional[AmmV4PoolKeys] = fetch_amm_v4_pool_keys(pair_address)
+        pool_keys: Optional[AmmV4PoolKeys] = await fetch_amm_v4_pool_keys(pair_address)
         if pool_keys is None:
             logger.error("No pool keys found...")
             return False
         logger.info("Pool keys fetched successfully.")
 
-        mint = (pool_keys.base_mint if pool_keys.base_mint != WSOL else pool_keys.quote_mint)
+        mint = (
+            pool_keys.base_mint if pool_keys.base_mint != WSOL else pool_keys.quote_mint
+        )
 
         logger.info("Retrieving token balance...")
-        token_balance = get_token_balance(str(mint))
+        token_balance = await get_token_balance(str(mint))
         logger.info("Token Balance:", token_balance)
 
         if token_balance == 0 or token_balance is None:
@@ -178,10 +200,14 @@ def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
             return False
 
         token_balance = token_balance * (percentage / 100)
-        logger.info(f"Selling {percentage}% of the token balance, adjusted balance: {token_balance}")
+        logger.info(
+            f"Selling {percentage}% of the token balance, adjusted balance: {token_balance}"
+        )
 
         logger.info("Calculating transaction amounts...")
-        base_reserve, quote_reserve, token_decimal = get_amm_v4_reserves(pool_keys)
+        base_reserve, quote_reserve, token_decimal = await get_amm_v4_reserves(
+            pool_keys
+        )
         amount_out = tokens_for_sol(token_balance, base_reserve, quote_reserve)
         logger.info(f"Estimated Amount Out: {amount_out}")
 
@@ -190,13 +216,19 @@ def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
         minimum_amount_out = int(amount_out_with_slippage * SOL_DECIMAL)
 
         amount_in = int(token_balance * 10**token_decimal)
-        logger.info(f"Amount In: {amount_in} | Minimum Amount Out: {minimum_amount_out}")
+        logger.info(
+            f"Amount In: {amount_in} | Minimum Amount Out: {minimum_amount_out}"
+        )
         token_account = get_associated_token_address(payer_keypair.pubkey(), mint)
 
         logger.info("Generating seed and creating WSOL account...")
         seed = base64.urlsafe_b64encode(os.urandom(24)).decode("utf-8")
-        wsol_token_account = Pubkey.create_with_seed(payer_keypair.pubkey(), seed, TOKEN_PROGRAM_ID)
-        balance_needed = Token.get_min_balance_rent_for_exempt_for_account(client)
+        wsol_token_account = Pubkey.create_with_seed(
+            payer_keypair.pubkey(), seed, TOKEN_PROGRAM_ID
+        )
+        balance_needed = (
+            await client.get_minimum_balance_for_rent_exemption(ACCOUNT_LAYOUT.sizeof())
+        ).value
 
         create_wsol_account_instruction = create_account_with_seed(
             CreateAccountWithSeedParams(
@@ -265,36 +297,46 @@ def sell(pair_address: str, percentage: int = 100, slippage: int = 1) -> bool:
             payer_keypair.pubkey(),
             instructions,
             [],
-            client.get_latest_blockhash().value.blockhash,
+            (await client.get_latest_blockhash()).value.blockhash,
         )
 
         logger.info("Sending transaction...")
-        txn_sig = client.send_transaction(
-            txn=VersionedTransaction(compiled_message, [payer_keypair]),
-            opts=TxOpts(skip_preflight=True),
+        txn_sig = (
+            await client.send_transaction(
+                txn=VersionedTransaction(compiled_message, [payer_keypair]),
+                opts=TxOpts(skip_preflight=True),
+            )
         ).value
         logger.info("Transaction Signature:", txn_sig)
 
         logger.info("Confirming transaction...")
-        confirmed = confirm_txn(txn_sig)
+        confirmed = await confirm_txn(txn_sig)
 
         logger.info("Transaction confirmed:", confirmed)
         return confirmed
 
-    except Exception as e:
-        logger.error("Error occurred during transaction:", e)
+    except ValueError as e:
+        logger.error("Error occurred during transaction:", str(e))
         return False
+
 
 def sol_for_tokens(sol_amount, base_vault_balance, quote_vault_balance, swap_fee=0.25):
     effective_sol_used = sol_amount - (sol_amount * (swap_fee / 100))
     constant_product = base_vault_balance * quote_vault_balance
-    updated_base_vault_balance = constant_product / (quote_vault_balance + effective_sol_used)
+    updated_base_vault_balance = constant_product / (
+        quote_vault_balance + effective_sol_used
+    )
     tokens_received = base_vault_balance - updated_base_vault_balance
     return round(tokens_received, 9)
 
-def tokens_for_sol(token_amount, base_vault_balance, quote_vault_balance, swap_fee=0.25):
+
+def tokens_for_sol(
+    token_amount, base_vault_balance, quote_vault_balance, swap_fee=0.25
+):
     effective_tokens_sold = token_amount * (1 - (swap_fee / 100))
     constant_product = base_vault_balance * quote_vault_balance
-    updated_quote_vault_balance = constant_product / (base_vault_balance + effective_tokens_sold)
+    updated_quote_vault_balance = constant_product / (
+        base_vault_balance + effective_tokens_sold
+    )
     sol_received = quote_vault_balance - updated_quote_vault_balance
     return round(sol_received, 9)
