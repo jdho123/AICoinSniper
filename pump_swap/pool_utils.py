@@ -1,15 +1,13 @@
+import base64
 from dataclasses import dataclass
 from typing import List, Optional
 from solders.pubkey import Pubkey  # type: ignore
 from solders.rpc.responses import RpcKeyedAccount  # type: ignore
 from solana.rpc.commitment import Processed
-from solana.rpc.types import MemcmpOpts
-from construct import Padding, Struct, Int8ul, Int16ul, Int64ul, Int64sl, Bytes
+from solana.rpc.types import MemcmpOpts, TokenAccountOpts
+from construct import Padding, Struct, Int8ul, Int16ul, Int64ul, Bytes, Int64sl
 from config import client
-from pump_swap.constants import PF_AMM
-import base64
-
-from functools import lru_cache
+from pump_swap.constants import PF_AMM, WSOL, TOKEN_PROGRAM_ID
 
 from logger import logger
 
@@ -24,30 +22,33 @@ POOL_LAYOUT = Struct(
     "pool_base_token_account" / Bytes(32),  # pubkey (32 bytes)
     "pool_quote_token_account" / Bytes(32),  # pubkey (32 bytes)
     "lp_supply" / Int64ul,  # u64
+    "coin_creator" / Bytes(32),  # pubkey (32 bytes)
 )
+
 
 CREATE_POOL_EVENT_LAYOUT = Struct(
     Padding(8),
-    "timestamp" / Int64sl,             # i64: signed 64-bit integer
-    "index" / Int16ul,                 # u16: unsigned 16-bit integer
-    "creator" / Bytes(32),             # pubkey: 32 bytes
-    "base_mint" / Bytes(32),           # pubkey: 32 bytes
-    "quote_mint" / Bytes(32),          # pubkey: 32 bytes
-    "base_mint_decimals" / Int8ul,     # u8: unsigned 8-bit integer
-    "quote_mint_decimals" / Int8ul,    # u8: unsigned 8-bit integer
-    "base_amount_in" / Int64ul,        # u64: unsigned 64-bit integer
-    "quote_amount_in" / Int64ul,       # u64: unsigned 64-bit integer
-    "pool_base_amount" / Int64ul,      # u64: unsigned 64-bit integer
-    "pool_quote_amount" / Int64ul,     # u64: unsigned 64-bit integer
-    "minimum_liquidity" / Int64ul,     # u64: unsigned 64-bit integer
-    "initial_liquidity" / Int64ul,     # u64: unsigned 64-bit integer
-    "lp_token_amount_out" / Int64ul,   # u64: unsigned 64-bit integer
-    "pool_bump" / Int8ul,              # u8: unsigned 8-bit integer
-    "pool" / Bytes(32),                # pubkey: 32 bytes
-    "lp_mint" / Bytes(32),             # pubkey: 32 bytes
-    "user_base_token_account" / Bytes(32),   # pubkey: 32 bytes
-    "user_quote_token_account" / Bytes(32)     # pubkey: 32 bytes
+    "timestamp" / Int64sl,  # i64: signed 64-bit integer
+    "index" / Int16ul,  # u16: unsigned 16-bit integer
+    "creator" / Bytes(32),  # pubkey: 32 bytes
+    "base_mint" / Bytes(32),  # pubkey: 32 bytes
+    "quote_mint" / Bytes(32),  # pubkey: 32 bytes
+    "base_mint_decimals" / Int8ul,  # u8: unsigned 8-bit integer
+    "quote_mint_decimals" / Int8ul,  # u8: unsigned 8-bit integer
+    "base_amount_in" / Int64ul,  # u64: unsigned 64-bit integer
+    "quote_amount_in" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_base_amount" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_quote_amount" / Int64ul,  # u64: unsigned 64-bit integer
+    "minimum_liquidity" / Int64ul,  # u64: unsigned 64-bit integer
+    "initial_liquidity" / Int64ul,  # u64: unsigned 64-bit integer
+    "lp_token_amount_out" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_bump" / Int8ul,  # u8: unsigned 8-bit integer
+    "pool" / Bytes(32),  # pubkey: 32 bytes
+    "lp_mint" / Bytes(32),  # pubkey: 32 bytes
+    "user_base_token_account" / Bytes(32),  # pubkey: 32 bytes
+    "user_quote_token_account" / Bytes(32),  # pubkey: 32 bytes
 )
+
 
 @dataclass
 class PoolKeys:
@@ -56,12 +57,15 @@ class PoolKeys:
     quote_mint: Pubkey
     pool_base_token_account: Pubkey
     pool_quote_token_account: Pubkey
+    creator: Pubkey
 
-@lru_cache(maxsize=100)
-def fetch_pool_keys(pair_address: str):
+
+async def fetch_pool_keys(pair_address: str):
     try:
         amm = Pubkey.from_string(pair_address)
-        account_info = client.get_account_info_json_parsed(amm, commitment=Processed)
+        account_info = await client.get_account_info_json_parsed(
+            amm, commitment=Processed
+        )
         amm_data = account_info.value.data
         decoded_data = POOL_LAYOUT.parse(amm_data)
 
@@ -69,57 +73,60 @@ def fetch_pool_keys(pair_address: str):
             amm=amm,
             base_mint=Pubkey.from_bytes(decoded_data.base_mint),
             quote_mint=Pubkey.from_bytes(decoded_data.quote_mint),
-            pool_base_token_account=Pubkey.from_bytes(decoded_data.pool_base_token_account),
-            pool_quote_token_account=Pubkey.from_bytes(decoded_data.pool_quote_token_account)
+            pool_base_token_account=Pubkey.from_bytes(
+                decoded_data.pool_base_token_account
+            ),
+            pool_quote_token_account=Pubkey.from_bytes(
+                decoded_data.pool_quote_token_account
+            ),
+            creator=Pubkey.from_bytes(decoded_data.coin_creator),
         )
     except:
         return None
 
-def get_pool_reserves(pool_keys: PoolKeys):
+
+async def get_pool_reserves(pool_keys: PoolKeys):
     try:
-        
+
         base_vault = pool_keys.pool_base_token_account
-        quote_vault = pool_keys.pool_quote_token_account # SOL
-        
-        mint = pool_keys.base_mint
-        token_info = fetch_token_info(mint)
-        token_decimal = token_info.data.parsed['info']['decimals']
-        
-        balances_response = client.get_multiple_accounts_json_parsed(
-            [base_vault, quote_vault], 
-            Processed
+        quote_vault = pool_keys.pool_quote_token_account  # SOL
+
+        balances_response = await client.get_multiple_accounts_json_parsed(
+            [base_vault, quote_vault], Processed
         )
-        
+
         balances = balances_response.value
 
         base_account = balances[0]
         quote_account = balances[1]
-        
-        base_account_balance = int(base_account.data.parsed['info']['tokenAmount']['amount'])
-        quote_account_balance = int(quote_account.data.parsed['info']['tokenAmount']['amount'])
-        
-        logger.info(f"Base Mint: {pool_keys.base_mint} | Quote Mint: {pool_keys.quote_mint}")
-        logger.info(f"Base Reserve: {base_account_balance / 10**token_decimal} | Quote Reserve: {quote_account_balance / 1e9} | Token Decimal: {token_decimal}")
-        
+
+        base_account_balance = int(
+            base_account.data.parsed["info"]["tokenAmount"]["amount"]
+        )
+        quote_account_balance = int(
+            quote_account.data.parsed["info"]["tokenAmount"]["amount"]
+        )
+
         if base_account_balance is None or quote_account_balance is None:
-            return None, None, None
-        
-        return base_account_balance, quote_account_balance, token_decimal
+            return None, None
+
+        return base_account_balance, quote_account_balance
 
     except Exception as e:
         print(f"Error occurred: {e}")
-        return None, None, None
+        return None, None
 
-def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
+
+async def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
     quote_str: str = "So11111111111111111111111111111111111111112"
     filters: List[List[MemcmpOpts]] = [
         [MemcmpOpts(offset=43, bytes=base_str), MemcmpOpts(offset=75, bytes=quote_str)],
-        [MemcmpOpts(offset=43, bytes=quote_str), MemcmpOpts(offset=75, bytes=base_str)]
+        [MemcmpOpts(offset=43, bytes=quote_str), MemcmpOpts(offset=75, bytes=base_str)],
     ]
     pools: List[RpcKeyedAccount] = []
     for f in filters:
         try:
-            resp = client.get_program_accounts(PF_AMM, filters=f)
+            resp = await client.get_program_accounts(PF_AMM, filters=f)
             pools.extend(resp.value)
         except Exception as e:
             print(f"Error fetching program accounts with filters {f}: {e}")
@@ -141,8 +148,8 @@ def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
             continue
 
         try:
-            base_resp = client.get_token_account_balance(base_token_account)
-            quote_resp = client.get_token_account_balance(quote_token_account)
+            base_resp = await client.get_token_account_balance(base_token_account)
+            quote_resp = await client.get_token_account_balance(quote_token_account)
         except Exception as e:
             print(f"Error fetching token account balance: {e}")
             continue
@@ -163,6 +170,52 @@ def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
             best_pool_addr = str(pool.pubkey)
     return best_pool_addr
 
+
+def sol_for_tokens(
+    quote_amount_in, pool_base_token_reserves, pool_quote_token_reserves
+):
+    base_amount_out = pool_base_token_reserves - (
+        pool_base_token_reserves * pool_quote_token_reserves
+    ) // (pool_quote_token_reserves + quote_amount_in)
+    return int(base_amount_out)
+
+
+def tokens_for_sol(base_amount_in, pool_base_token_reserves, pool_quote_token_reserves):
+    quote_amount_out = pool_quote_token_reserves - (
+        pool_base_token_reserves * pool_quote_token_reserves
+    ) // (pool_base_token_reserves + base_amount_in)
+    lp_fee = int(quote_amount_out * 0.002)
+    protocol_fee = int(quote_amount_out * 0.0005)
+    fees = lp_fee + protocol_fee
+    return int(quote_amount_out - fees)
+
+
+async def get_creator_vault_info(
+    creator: Pubkey,
+) -> tuple[Pubkey | None, Pubkey | None]:
+    try:
+        creator_vault_authority, _ = Pubkey.find_program_address(
+            [
+                b"creator_vault",
+                bytes(creator),
+            ],
+            PF_AMM,
+        )
+        creator_vault_ata = (
+            (
+                await client.get_token_accounts_by_owner_json_parsed(
+                    creator_vault_authority,
+                    TokenAccountOpts(mint=WSOL, program_id=TOKEN_PROGRAM_ID),
+                )
+            )
+            .value[0]
+            .pubkey
+        )
+        return creator_vault_authority, creator_vault_ata
+    except:
+        return None, None
+
+
 def fetch_pair_address(signature, logs):
     for log_entry in logs:
         if "Program data: " in log_entry:
@@ -171,16 +224,15 @@ def fetch_pair_address(signature, logs):
     else:
         logger.error(f"Program data not found in logs for signature: {signature}")
         return False, None
-      
+
     logger.info(f"Fetching pair address from program data: {program_data}")
     try:
         parsed_data = CREATE_POOL_EVENT_LAYOUT.parse(base64.b64decode(program_data))
-        
-        return True, str(Pubkey.from_bytes(parsed_data.pool)),
+
+        return (
+            True,
+            str(Pubkey.from_bytes(parsed_data.pool)),
+        )
     except:
         logger.error(f"Failed to find pair address from program data: {program_data}")
         return False, None
-
-@lru_cache(maxsize=100) 
-def fetch_token_info(mint):
-    return client.get_account_info_json_parsed(mint).value
