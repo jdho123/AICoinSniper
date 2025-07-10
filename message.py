@@ -1,3 +1,5 @@
+from raydium.pool_utils import AmmV4PoolKeys
+from pump_swap.pool_utils import PoolKeys
 from dataclasses import dataclass
 from typing import List, ClassVar
 from enum import Enum, auto
@@ -38,6 +40,7 @@ class PumpSwapPoolCreatedMessage(PoolCreatedMessage):
 @dataclass
 class PairResolvedMessage(Message):
     pair_address: str
+    pool_keys: AmmV4PoolKeys | PoolKeys
 
 
 @dataclass

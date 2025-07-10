@@ -6,6 +6,8 @@ from message import (
     RaydiumPoolCreatedMessage,
     PumpSwapPoolCreatedMessage,
 )
+from raydium.pool_utils import AmmV4PoolKeys
+from pump_swap.pool_utils import PoolKeys
 from abc import abstractmethod
 from msg_broker import broker
 from service import Service
@@ -42,7 +44,9 @@ class PairResolver(Service):
         while True:
             try:
                 msg = await self._queue.get()
-                _, pair_address = await self._resolve(msg.signature, msg.logs)
+                _, pair_address = await self._resolve_pair_address(
+                    msg.signature, msg.logs
+                )
 
                 if not pair_address:
                     logger.error(
@@ -52,7 +56,17 @@ class PairResolver(Service):
 
                 logger.info(f"Resolved pair address '{pair_address}'")
 
-                msg = self._create_message(pair_address)
+                pool_keys = await self._resolve_pool_keys(pair_address)
+
+                if not pool_keys:
+                    logger.error(
+                        f"Failed to resolve pool keys for pair address '{pair_address}'"
+                    )
+                    continue
+
+                logger.info(f"Resolved pool keys for pair address '{pair_address}'")
+
+                msg = self._create_message(pair_address, pool_keys)
                 await broker.publish(msg)
 
             except asyncio.CancelledError:
@@ -66,35 +80,47 @@ class PairResolver(Service):
         pass
 
     @abstractmethod
-    async def _resolve(self, signture: str, logs: List[str]) -> str:
+    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
         pass
 
     @abstractmethod
-    def _create_message(self, pair_address: str) -> Message:
+    async def _resolve_pool_keys(self, pair_address: str) -> AmmV4PoolKeys | PoolKeys:
+        pass
+
+    @abstractmethod
+    def _create_message(
+        self, pair_address: str, pool_keys: AmmV4PoolKeys | PoolKeys
+    ) -> Message:
         pass
 
 
 class RaydiumPairResolver(PairResolver):
-    from raydium.pool_utils import fetch_pair_address
+    from raydium.pool_utils import fetch_pair_address, fetch_amm_v4_pool_keys
 
     def _subscribe_handlers(self):
         broker.subscribe(RaydiumPoolCreatedMessage, self.enqueue)
 
-    async def _resolve(self, signture: str, logs: List[str]) -> str:
+    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
         return await RaydiumPairResolver.fetch_pair_address(signture, logs)
 
-    def _create_message(self, pair_address: str) -> Message:
-        return RaydiumPairResolvedMessage(pair_address)
+    async def _resolve_pool_keys(self, pair_address: str) -> AmmV4PoolKeys:
+        return await RaydiumPairResolver.fetch_amm_v4_pool_keys(pair_address)
+
+    def _create_message(self, pair_address: str, pool_keys: AmmV4PoolKeys) -> Message:
+        return RaydiumPairResolvedMessage(pair_address, pool_keys)
 
 
 class PumpSwapPairResolver(PairResolver):
-    from pump_swap.pool_utils import fetch_pair_address
+    from pump_swap.pool_utils import fetch_pair_address, fetch_pool_keys
 
     def _subscribe_handlers(self):
         broker.subscribe(PumpSwapPoolCreatedMessage, self.enqueue)
 
-    async def _resolve(self, signture: str, logs: List[str]) -> str:
+    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
         return PumpSwapPairResolver.fetch_pair_address(signture, logs)
 
-    def _create_message(self, pair_address: str) -> Message:
-        return PumpSwapPairResolvedMessage(pair_address)
+    async def _resolve_pool_keys(self, pair_address: str) -> PoolKeys:
+        return await PumpSwapPairResolver.fetch_pool_keys(pair_address)
+
+    def _create_message(self, pair_address: str, pool_keys: PoolKeys) -> Message:
+        return PumpSwapPairResolvedMessage(pair_address, pool_keys)
