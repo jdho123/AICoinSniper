@@ -1,6 +1,6 @@
 from message import (
     Message,
-    PairResolvedMessage,
+    PoolCreatedMessage,
     RaydiumPairResolvedMessage,
     PumpSwapPairResolvedMessage,
     RaydiumPoolCreatedMessage,
@@ -37,7 +37,7 @@ class PairResolver(Service):
                 pass
             self._resolver_task = None
 
-    async def enqueue(self, msg: PairResolvedMessage):
+    async def enqueue(self, msg: PoolCreatedMessage):
         await self._queue.put(msg)
 
     async def _resolver_loop(self):
