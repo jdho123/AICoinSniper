@@ -78,7 +78,7 @@ class PairResolver(Service):
         pass
 
     @abstractmethod
-    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
+    async def _resolve_pair_address(self, signature: str, logs: List[str]) -> str:
         pass
 
     @abstractmethod
@@ -98,9 +98,9 @@ class RaydiumPairResolver(PairResolver):
     def _subscribe_handlers(self):
         broker.subscribe(RaydiumPoolCreatedMessage, self.enqueue)
 
-    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
+    async def _resolve_pair_address(self, signature: str, logs: List[str]) -> str:
         success, pair_address = await RaydiumPairResolver.fetch_pair_address(
-            signture, logs
+            signature, logs
         )
         if not success:
             return None
@@ -120,8 +120,8 @@ class PumpSwapPairResolver(PairResolver):
     def _subscribe_handlers(self):
         broker.subscribe(PumpSwapPoolCreatedMessage, self.enqueue)
 
-    async def _resolve_pair_address(self, signture: str, logs: List[str]) -> str:
-        success, pair_address = PumpSwapPairResolver.fetch_pair_address(signture, logs)
+    async def _resolve_pair_address(self, signature: str, logs: List[str]) -> str:
+        success, pair_address = PumpSwapPairResolver.fetch_pair_address(signature, logs)
         if not success:
             return None
 
