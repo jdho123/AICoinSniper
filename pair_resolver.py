@@ -1,3 +1,11 @@
+from raydium.pool_utils import (
+    fetch_pair_address as ray_fetch_pair_address,
+    fetch_amm_v4_pool_keys as ray_fetch_pool_keys,
+)
+from pump_swap.pool_utils import (
+    fetch_pair_address as pump_fetch_pair_address,
+    fetch_pool_keys as pump_fetch_pool_keys,
+)
 from message import (
     PoolCreatedMessage,
     PairResolvedMessage,
@@ -97,24 +105,20 @@ class PairResolver(Service):
 
 
 class RaydiumPairResolver(PairResolver):
-    from raydium.pool_utils import fetch_pair_address, fetch_amm_v4_pool_keys
-
     def _subscribe_handlers(self):
         broker.subscribe(RaydiumPoolCreatedMessage, self.enqueue)
 
     async def _resolve_pair_address(
         self, signature: str, logs: List[str]
     ) -> str | None:
-        success, pair_address = await RaydiumPairResolver.fetch_pair_address(
-            signature, logs
-        )
+        success, pair_address = await ray_fetch_pair_address(signature, logs)
         if not success:
             return None
 
         return pair_address
 
     async def _resolve_pool_keys(self, pair_address: str) -> AmmV4PoolKeys | None:
-        return await RaydiumPairResolver.fetch_amm_v4_pool_keys(pair_address)
+        return await ray_fetch_pool_keys(pair_address)
 
     def _create_message(
         self, pair_address: str, pool_keys: AmmV4PoolKeys
@@ -123,22 +127,20 @@ class RaydiumPairResolver(PairResolver):
 
 
 class PumpSwapPairResolver(PairResolver):
-    from pump_swap.pool_utils import fetch_pair_address, fetch_pool_keys
-
     def _subscribe_handlers(self):
         broker.subscribe(PumpSwapPoolCreatedMessage, self.enqueue)
 
     async def _resolve_pair_address(
         self, signature: str, logs: List[str]
     ) -> str | None:
-        success, pair_address = PumpSwapPairResolver.fetch_pair_address(signature, logs)
+        success, pair_address = pump_fetch_pair_address(signature, logs)
         if not success:
             return None
 
         return pair_address
 
     async def _resolve_pool_keys(self, pair_address: str) -> PoolKeys | None:
-        return await PumpSwapPairResolver.fetch_pool_keys(pair_address)
+        return await pump_fetch_pool_keys(pair_address)
 
     def _create_message(
         self, pair_address: str, pool_keys: PoolKeys
