@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import List, Optional
 
-from construct import Bytes, Int16ul, Int64ul, Int8ul, Padding, Struct
+from construct import Bytes, Int64sl, Int16ul, Int64ul, Int8ul, Padding, Struct
 
 from solana.rpc.api import Client
 from solana.rpc.commitment import Processed
@@ -12,6 +12,9 @@ from solders.rpc.responses import RpcKeyedAccount  # type: ignore
 
 from pump_swap.constants import PF_AMM, TOKEN_PROGRAM_ID, WSOL
 from config import client
+import base64
+
+from logger import logger
 
 POOL_LAYOUT = Struct(
     Padding(8),
@@ -25,6 +28,30 @@ POOL_LAYOUT = Struct(
     "pool_quote_token_account" / Bytes(32),  # pubkey (32 bytes)
     "lp_supply" / Int64ul,  # u64
     "coin_creator" / Bytes(32),  # pubkey (32 bytes)
+)
+
+
+CREATE_POOL_EVENT_LAYOUT = Struct(
+    Padding(8),
+    "timestamp" / Int64sl,  # i64: signed 64-bit integer
+    "index" / Int16ul,  # u16: unsigned 16-bit integer
+    "creator" / Bytes(32),  # pubkey: 32 bytes
+    "base_mint" / Bytes(32),  # pubkey: 32 bytes
+    "quote_mint" / Bytes(32),  # pubkey: 32 bytes
+    "base_mint_decimals" / Int8ul,  # u8: unsigned 8-bit integer
+    "quote_mint_decimals" / Int8ul,  # u8: unsigned 8-bit integer
+    "base_amount_in" / Int64ul,  # u64: unsigned 64-bit integer
+    "quote_amount_in" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_base_amount" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_quote_amount" / Int64ul,  # u64: unsigned 64-bit integer
+    "minimum_liquidity" / Int64ul,  # u64: unsigned 64-bit integer
+    "initial_liquidity" / Int64ul,  # u64: unsigned 64-bit integer
+    "lp_token_amount_out" / Int64ul,  # u64: unsigned 64-bit integer
+    "pool_bump" / Int8ul,  # u8: unsigned 8-bit integer
+    "pool" / Bytes(32),  # pubkey: 32 bytes
+    "lp_mint" / Bytes(32),  # pubkey: 32 bytes
+    "user_base_token_account" / Bytes(32),  # pubkey: 32 bytes
+    "user_quote_token_account" / Bytes(32),  # pubkey: 32 bytes
 )
 
 
@@ -188,3 +215,25 @@ async def get_creator_vault_info(
         return creator_vault_authority, creator_vault_ata
     except:
         return None, None
+
+
+def fetch_pair_address(signature, logs):
+    for log_entry in logs:
+        if "Program data: " in log_entry:
+            program_data = str(log_entry).split("Program data: ")[1]
+            break
+    else:
+        logger.error(f"Program data not found in logs for signature: {signature}")
+        return False, None
+
+    logger.info(f"Fetching pair address from program data: {program_data}")
+    try:
+        parsed_data = CREATE_POOL_EVENT_LAYOUT.parse(base64.b64decode(program_data))
+
+        return (
+            True,
+            str(Pubkey.from_bytes(parsed_data.pool)),
+        )
+    except:
+        logger.error(f"Failed to find pair address from program data: {program_data}")
+        return False, None
