@@ -9,6 +9,8 @@ from solders.signature import Signature
 
 from config import client
 
+from logger import logger
+
 
 async def get_token_balance(pub_key: Pubkey, mint: Pubkey) -> float | None:
     response = await client.get_token_accounts_by_owner_json_parsed(
@@ -43,17 +45,17 @@ async def confirm_txn(
             txn_json = json.loads(txn_res.value.transaction.meta.to_json())
 
             if txn_json["err"] is None:
-                print("Transaction confirmed... try count:", retries)
+                logger.info("Transaction confirmed... try count:", retries)
                 return True
 
-            print("Error: Transaction not confirmed. Retrying...")
+            logger.error("Error: Transaction not confirmed. Retrying...")
             if txn_json["err"]:
-                print("Transaction failed.")
+                logger.error("Transaction failed.")
                 return False
         except Exception:
-            print("Awaiting confirmation... try count:", retries)
+            logger.info("Awaiting confirmation... try count:", retries)
             retries += 1
             time.sleep(retry_interval)
 
-    print("Max retries reached. Transaction confirmation failed.")
+    logger.error("Max retries reached. Transaction confirmation failed.")
     return None

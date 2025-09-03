@@ -118,7 +118,7 @@ async def get_pool_reserves(pool_keys: PoolKeys):
         return base_account_balance, quote_account_balance
 
     except Exception as e:
-        print(f"Error occurred: {e}")
+        logger.error(f"Error occurred: {e}")
         return None, None
 
 
@@ -134,7 +134,7 @@ async def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
             resp = await client.get_program_accounts(PF_AMM, filters=f)
             pools.extend(resp.value)
         except Exception as e:
-            print(f"Error fetching program accounts with filters {f}: {e}")
+            logger.error(f"Error fetching program accounts with filters {f}: {e}")
             continue
 
     if not pools:
@@ -149,14 +149,14 @@ async def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
             base_token_account: Pubkey = Pubkey.from_bytes(pool_data[139:171])
             quote_token_account: Pubkey = Pubkey.from_bytes(pool_data[171:203])
         except Exception as e:
-            print(f"Error processing pool {pool.pubkey}: {e}")
+            logger.error(f"Error processing pool {pool.pubkey}: {e}")
             continue
 
         try:
             base_resp = await client.get_token_account_balance(base_token_account)
             quote_resp = await client.get_token_account_balance(quote_token_account)
         except Exception as e:
-            print(f"Error fetching token account balance: {e}")
+            logger.error(f"Error fetching token account balance: {e}")
             continue
 
         if base_resp.value is None or quote_resp.value is None:
@@ -166,7 +166,7 @@ async def fetch_pair_from_rpc(base_str: str) -> Optional[str]:
             base_balance: int = int(base_resp.value.amount)
             quote_balance: int = int(quote_resp.value.amount)
         except Exception as e:
-            print(f"Error converting token balances to int: {e}")
+            logger.error(f"Error converting token balances to int: {e}")
             continue
 
         liquidity: int = base_balance * quote_balance
