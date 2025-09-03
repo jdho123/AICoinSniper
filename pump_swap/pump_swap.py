@@ -16,7 +16,6 @@ from solders.system_program import (
 )
 from solders.transaction import VersionedTransaction
 from spl.token._layouts import ACCOUNT_LAYOUT
-from spl.token.client import Token
 from spl.token.instructions import (
     CloseAccountParams,
     InitializeAccountParams,

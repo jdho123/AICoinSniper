@@ -3,12 +3,11 @@ from typing import List, Optional
 
 from construct import Bytes, Int64sl, Int16ul, Int64ul, Int8ul, Padding, Struct
 
-from solana.rpc.api import Client
 from solana.rpc.commitment import Processed
 from solana.rpc.types import MemcmpOpts, TokenAccountOpts
 
-from solders.pubkey import Pubkey  # type: ignore
-from solders.rpc.responses import RpcKeyedAccount  # type: ignore
+from solders.pubkey import Pubkey
+from solders.rpc.responses import RpcKeyedAccount
 
 from pump_swap.constants import PF_AMM, TOKEN_PROGRAM_ID, WSOL
 from config import client
