@@ -6,17 +6,17 @@ from typing import Optional
 from solana.rpc.commitment import Processed
 from solana.rpc.types import TokenAccountOpts, TxOpts
 
-from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price  # type: ignore
-from solders.instruction import AccountMeta, Instruction  # type: ignore
-from solders.message import MessageV0  # type: ignore
-from solders.pubkey import Pubkey  # type: ignore
+from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
+from solders.instruction import AccountMeta, Instruction
+from solders.message import MessageV0
+from solders.pubkey import Pubkey
 from solders.system_program import (
     CreateAccountWithSeedParams,
     create_account_with_seed,
 )
-from solders.transaction import VersionedTransaction  # type: ignore
-
+from solders.transaction import VersionedTransaction
 from spl.token._layouts import ACCOUNT_LAYOUT
+from spl.token.client import Token
 from spl.token.instructions import (
     CloseAccountParams,
     InitializeAccountParams,
@@ -29,7 +29,14 @@ from spl.token.instructions import (
 from config import client, payer_keypair, UNIT_BUDGET, UNIT_PRICE
 from pump_swap.constants import *
 from pump_swap.common_utils import confirm_txn, get_token_balance
-from pump_swap.pool_utils import *
+from pump_swap.pool_utils import (
+    PoolKeys,
+    fetch_pool_keys,
+    get_creator_vault_info,
+    get_pool_reserves,
+    tokens_for_sol,
+    sol_for_tokens,
+)
 
 
 async def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 5) -> bool:
@@ -81,9 +88,11 @@ async def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 5) -> bool
             token_account_instruction = None
             print("Existing token account found.")
         else:
-            token_account = get_associated_token_address(payer_keypair.pubkey(), mint)
+            token_account = get_associated_token_address(
+                payer_keypair.pubkey(), mint, base_token_program
+            )
             token_account_instruction = create_associated_token_account(
-                payer_keypair.pubkey(), payer_keypair.pubkey(), mint
+                payer_keypair.pubkey(), payer_keypair.pubkey(), mint, base_token_program
             )
             print("No existing token account found; creating associated token account.")
 
@@ -117,6 +126,14 @@ async def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 5) -> bool
                 owner=payer_keypair.pubkey(),
             )
         )
+
+        user_volume_accumulator = Pubkey.find_program_address(
+            [b"user_volume_accumulator", bytes(payer_keypair.pubkey())], PF_AMM
+        )[0]
+
+        fee_config = Pubkey.find_program_address(
+            [b"fee_config", FEE_CONFIG], FEE_PROGRAM
+        )[0]
 
         print("Creating swap instructions...")
         keys = [
@@ -161,6 +178,12 @@ async def buy(pair_address: str, sol_in: float = 0.1, slippage: int = 5) -> bool
             AccountMeta(
                 pubkey=creator_vault_authority, is_signer=False, is_writable=False
             ),
+            AccountMeta(pubkey=GLOBAL_VOL_ACC, is_signer=False, is_writable=True),
+            AccountMeta(
+                pubkey=user_volume_accumulator, is_signer=False, is_writable=True
+            ),
+            AccountMeta(pubkey=fee_config, is_signer=False, is_writable=False),
+            AccountMeta(pubkey=FEE_PROGRAM, is_signer=False, is_writable=False),
         ]
 
         data = bytearray()
@@ -250,7 +273,9 @@ async def sell(pair_address: str, percentage: int = 100, slippage: int = 5) -> b
             print("Percentage must be between 1 and 100.")
             return False
 
-        token_account = get_associated_token_address(payer_keypair.pubkey(), mint)
+        token_account = get_associated_token_address(
+            payer_keypair.pubkey(), mint, base_token_program
+        )
 
         print("Generating seed for WSOL account...")
         seed = base64.urlsafe_b64encode(os.urandom(24)).decode("utf-8")
@@ -284,7 +309,7 @@ async def sell(pair_address: str, percentage: int = 100, slippage: int = 5) -> b
         )
 
         print("Retrieving token balance...")
-        token_balance = await get_token_balance(mint)
+        token_balance = await get_token_balance(payer_keypair.pubkey(), mint)
         if token_balance == 0 or token_balance is None:
             print("Token balance is zero. Nothing to sell.")
             return False
@@ -300,6 +325,10 @@ async def sell(pair_address: str, percentage: int = 100, slippage: int = 5) -> b
         print(
             f"Base Amount In: {base_amount_in / token_decimal}, Minimum Quote Amount Out: {min_quote_amount_out / sol_decimal}"
         )
+
+        fee_config = Pubkey.find_program_address(
+            [b"fee_config", FEE_CONFIG], FEE_PROGRAM
+        )[0]
 
         print("Creating swap instructions...")
         keys = [
@@ -344,6 +373,8 @@ async def sell(pair_address: str, percentage: int = 100, slippage: int = 5) -> b
             AccountMeta(
                 pubkey=creator_vault_authority, is_signer=False, is_writable=False
             ),
+            AccountMeta(pubkey=fee_config, is_signer=False, is_writable=False),
+            AccountMeta(pubkey=FEE_PROGRAM, is_signer=False, is_writable=True),
         ]
 
         data = bytearray()

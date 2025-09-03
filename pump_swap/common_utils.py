@@ -1,15 +1,18 @@
 import json
-import asyncio
+import time
+
 from solana.rpc.commitment import Confirmed, Processed
 from solana.rpc.types import TokenAccountOpts
-from solders.signature import Signature  # type: ignore
-from solders.pubkey import Pubkey  # type: ignore
-from config import client, payer_keypair
+
+from solders.pubkey import Pubkey
+from solders.signature import Signature
+
+from config import client
 
 
-async def get_token_balance(mint: Pubkey) -> float | None:
+async def get_token_balance(pub_key: Pubkey, mint: Pubkey) -> float | None:
     response = await client.get_token_accounts_by_owner_json_parsed(
-        payer_keypair.pubkey(), TokenAccountOpts(mint=mint), commitment=Processed
+        pub_key, TokenAccountOpts(mint=mint), commitment=Processed
     )
 
     if response.value:
@@ -47,10 +50,10 @@ async def confirm_txn(
             if txn_json["err"]:
                 print("Transaction failed.")
                 return False
-        except Exception as e:
+        except Exception:
             print("Awaiting confirmation... try count:", retries)
             retries += 1
-            await asyncio.sleep(retry_interval)
+            time.sleep(retry_interval)
 
     print("Max retries reached. Transaction confirmation failed.")
     return None
