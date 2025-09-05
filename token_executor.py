@@ -69,7 +69,7 @@ class TokenExecutor(Service):
     async def _try_submit(self, pool_keys: POOL_KEYS, pair_address: str) -> bool:
         try:
             logger.info(f"Attempting to submit task for pair address {pair_address}")
-            await asyncio.wait_for(self._slots.acquire(), timeout=0)
+            await asyncio.wait_for(self._slots.acquire(), timeout=0.01)
         except asyncio.TimeoutError:
             logger.info(
                 f"All executor slots are busy. Dropping task for pair address {pair_address}"
