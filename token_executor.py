@@ -38,6 +38,8 @@ class TokenExecutor(Service):
         if self._executor_task is None or self._executor_task.done():
             self._executor_task = asyncio.create_task(self._executor_loop())
 
+        self._subscribe_handlers()
+
     async def stop(self):
         if self._executor_task:
             self._executor_task.cancel()
