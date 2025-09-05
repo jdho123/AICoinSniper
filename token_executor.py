@@ -4,9 +4,9 @@ from message import (
     PumpSwapPairResolvedMessage,
 )
 from concurrent.futures import ProcessPoolExecutor, Future
+from config import MAX_NUM_EXECUTOR_PROCESSES
 from raydium.pool_utils import AmmV4PoolKeys
 from pump_swap.pool_utils import PoolKeys
-from config import NUM_EXECUTOR_PROCESSES
 from abc import abstractmethod
 from msg_broker import broker
 from service import Service
@@ -21,9 +21,9 @@ POOL_KEYS = AmmV4PoolKeys | PoolKeys
 
 class TokenExecutor(Service):
     _process_pool: ProcessPoolExecutor = ProcessPoolExecutor(
-        max_workers=NUM_EXECUTOR_PROCESSES
+        max_workers=MAX_NUM_EXECUTOR_PROCESSES
     )
-    _slots = asyncio.BoundedSemaphore(NUM_EXECUTOR_PROCESSES)
+    _slots = asyncio.BoundedSemaphore(MAX_NUM_EXECUTOR_PROCESSES)
 
     def __init__(self, process: Callable[[AmmV4PoolKeys | PoolKeys, str], None]):
         self._process = process
