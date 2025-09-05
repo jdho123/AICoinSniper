@@ -1,8 +1,12 @@
+from message import (
+    PairResolvedMessage,
+    RaydiumPairResolvedMessage,
+    PumpSwapPairResolvedMessage,
+)
 from concurrent.futures import ProcessPoolExecutor, Future
 from raydium.pool_utils import AmmV4PoolKeys
 from pump_swap.pool_utils import PoolKeys
 from config import NUM_EXECUTOR_PROCESSES
-from message import PairResolvedMessage
 from abc import abstractmethod
 from msg_broker import broker
 from service import Service
@@ -98,3 +102,13 @@ class TokenExecutor(Service):
     @abstractmethod
     def _subscribe_handlers(self):
         pass
+
+
+class RaydiumTokenExecutor(TokenExecutor):
+    def _subscribe_handlers(self):
+        broker.subscribe(RaydiumPairResolvedMessage, self.enqueue)
+
+
+class PumpSwapTokenExecutor(TokenExecutor):
+    def _subscribe_handlers(self):
+        broker.subscribe(PumpSwapPairResolvedMessage, self.enqueue)
