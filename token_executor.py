@@ -1,4 +1,5 @@
 from message import (
+    Message,
     PairResolvedMessage,
     RaydiumPairResolvedMessage,
     PumpSwapPairResolvedMessage,
@@ -25,7 +26,7 @@ class TokenExecutor(Service):
     )
     _slots = asyncio.BoundedSemaphore(MAX_NUM_EXECUTOR_PROCESSES)
 
-    def __init__(self, process: Callable[[AmmV4PoolKeys | PoolKeys, str], None]):
+    def __init__(self, process: Callable[[AmmV4PoolKeys | PoolKeys, str], Message]):
         self._process = process
 
         self._queue: asyncio.Queue[PairResolvedMessage] = asyncio.Queue()
