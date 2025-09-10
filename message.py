@@ -19,6 +19,12 @@ class Message:
     m_type: ClassVar[MessageType]
 
 
+# Dummy message for testing
+@dataclass
+class TestMessage(Message):
+    m_type: ClassVar[MessageType] = MessageType.TEST_MESSAGE
+
+
 # Pool creation messages
 @dataclass
 class PoolCreatedMessage(Message):

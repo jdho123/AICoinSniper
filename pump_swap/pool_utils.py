@@ -63,6 +63,28 @@ class PoolKeys:
     pool_quote_token_account: Pubkey
     creator: Pubkey
 
+    def __getstate__(self):
+        return {
+            "amm": str(self.amm),
+            "base_mint": str(self.base_mint),
+            "quote_mint": str(self.quote_mint),
+            "pool_base_token_account": str(self.pool_base_token_account),
+            "pool_quote_token_account": str(self.pool_quote_token_account),
+            "creator": str(self.creator),
+        }
+
+    def __setstate__(self, state):
+        self.amm = Pubkey.from_string(state["amm"])
+        self.base_mint = Pubkey.from_string(state["base_mint"])
+        self.quote_mint = Pubkey.from_string(state["quote_mint"])
+        self.pool_base_token_account = Pubkey.from_string(
+            state["pool_base_token_account"]
+        )
+        self.pool_quote_token_account = Pubkey.from_string(
+            state["pool_quote_token_account"]
+        )
+        self.creator = Pubkey.from_string(state["creator"])
+
 
 async def fetch_pool_keys(pair_address: str):
     try:
