@@ -46,7 +46,6 @@ class PumpSwapPoolCreatedMessage(PoolCreatedMessage):
 @dataclass
 class PairResolvedMessage(Message):
     pair_address: str
-    pool_keys: AmmV4PoolKeys | PoolKeys
 
 
 @dataclass

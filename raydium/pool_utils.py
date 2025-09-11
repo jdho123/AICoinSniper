@@ -115,58 +115,6 @@ class CpmmPoolKeys:
     fund_fees_token_1: int
     open_time: int
 
-    def __getstate__(self):
-        return {
-            "pool_state": str(self.pool_state),
-            "raydium_vault_auth_2": str(self.raydium_vault_auth_2),
-            "amm_config": str(self.amm_config),
-            "pool_creator": str(self.pool_creator),
-            "token_0_vault": str(self.token_0_vault),
-            "token_1_vault": str(self.token_1_vault),
-            "lp_mint": str(self.lp_mint),
-            "token_0_mint": str(self.token_0_mint),
-            "token_1_mint": str(self.token_1_mint),
-            "token_0_program": str(self.token_0_program),
-            "token_1_program": str(self.token_1_program),
-            "observation_key": str(self.observation_key),
-            "auth_bump": self.auth_bump,
-            "status": self.status,
-            "lp_mint_decimals": self.lp_mint_decimals,
-            "mint_0_decimals": self.mint_0_decimals,
-            "mint_1_decimals": self.mint_1_decimals,
-            "lp_supply": self.lp_supply,
-            "protocol_fees_token_0": self.protocol_fees_token_0,
-            "protocol_fees_token_1": self.protocol_fees_token_1,
-            "fund_fees_token_0": self.fund_fees_token_0,
-            "fund_fees_token_1": self.fund_fees_token_1,
-            "open_time": self.open_time,
-        }
-
-    def __setstate__(self, state):
-        self.pool_state = Pubkey.from_string(state["pool_state"])
-        self.raydium_vault_auth_2 = Pubkey.from_string(state["raydium_vault_auth_2"])
-        self.amm_config = Pubkey.from_string(state["amm_config"])
-        self.pool_creator = Pubkey.from_string(state["pool_creator"])
-        self.token_0_vault = Pubkey.from_string(state["token_0_vault"])
-        self.token_1_vault = Pubkey.from_string(state["token_1_vault"])
-        self.lp_mint = Pubkey.from_string(state["lp_mint"])
-        self.token_0_mint = Pubkey.from_string(state["token_0_mint"])
-        self.token_1_mint = Pubkey.from_string(state["token_1_mint"])
-        self.token_0_program = Pubkey.from_string(state["token_0_program"])
-        self.token_1_program = Pubkey.from_string(state["token_1_program"])
-        self.observation_key = Pubkey.from_string(state["observation_key"])
-        self.auth_bump = state["auth_bump"]
-        self.status = state["status"]
-        self.lp_mint_decimals = state["lp_mint_decimals"]
-        self.mint_0_decimals = state["mint_0_decimals"]
-        self.mint_1_decimals = state["mint_1_decimals"]
-        self.lp_supply = state["lp_supply"]
-        self.protocol_fees_token_0 = state["protocol_fees_token_0"]
-        self.protocol_fees_token_1 = state["protocol_fees_token_1"]
-        self.fund_fees_token_0 = state["fund_fees_token_0"]
-        self.fund_fees_token_1 = state["fund_fees_token_1"]
-        self.open_time = state["open_time"]
-
 
 class DIRECTION(Enum):
     BUY = 0

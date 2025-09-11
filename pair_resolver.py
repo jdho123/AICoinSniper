@@ -14,8 +14,6 @@ from message import (
     RaydiumPoolCreatedMessage,
     PumpSwapPoolCreatedMessage,
 )
-from raydium.pool_utils import AmmV4PoolKeys
-from pump_swap.pool_utils import PoolKeys
 from abc import abstractmethod
 from msg_broker import broker
 from service import Service
@@ -62,17 +60,7 @@ class PairResolver(Service):
 
                 logger.info(f"Resolved pair address '{pair_address}'")
 
-                pool_keys = await self._resolve_pool_keys(pair_address)
-
-                if not pool_keys:
-                    logger.error(
-                        f"Failed to resolve pool keys for pair address '{pair_address}'"
-                    )
-                    continue
-
-                logger.info(f"Resolved pool keys for pair address '{pair_address}'")
-
-                msg = self._create_message(pair_address, pool_keys)
+                msg = self._create_message(pair_address)
                 await broker.publish(msg)
 
             except asyncio.CancelledError:
@@ -92,15 +80,7 @@ class PairResolver(Service):
         pass
 
     @abstractmethod
-    async def _resolve_pool_keys(
-        self, pair_address: str
-    ) -> AmmV4PoolKeys | PoolKeys | None:
-        pass
-
-    @abstractmethod
-    def _create_message(
-        self, pair_address: str, pool_keys: AmmV4PoolKeys | PoolKeys
-    ) -> PairResolvedMessage:
+    def _create_message(self, pair_address: str) -> PairResolvedMessage:
         pass
 
 
@@ -117,13 +97,8 @@ class RaydiumPairResolver(PairResolver):
 
         return pair_address
 
-    async def _resolve_pool_keys(self, pair_address: str) -> AmmV4PoolKeys | None:
-        return await ray_fetch_pool_keys(pair_address)
-
-    def _create_message(
-        self, pair_address: str, pool_keys: AmmV4PoolKeys
-    ) -> PairResolvedMessage:
-        return RaydiumPairResolvedMessage(pair_address, pool_keys)
+    def _create_message(self, pair_address: str) -> PairResolvedMessage:
+        return RaydiumPairResolvedMessage(pair_address)
 
 
 class PumpSwapPairResolver(PairResolver):
@@ -139,10 +114,5 @@ class PumpSwapPairResolver(PairResolver):
 
         return pair_address
 
-    async def _resolve_pool_keys(self, pair_address: str) -> PoolKeys | None:
-        return await pump_fetch_pool_keys(pair_address)
-
-    def _create_message(
-        self, pair_address: str, pool_keys: PoolKeys
-    ) -> PairResolvedMessage:
-        return PumpSwapPairResolvedMessage(pair_address, pool_keys)
+    def _create_message(self, pair_address: str) -> PairResolvedMessage:
+        return PumpSwapPairResolvedMessage(pair_address)
